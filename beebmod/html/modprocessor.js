@@ -38,6 +38,7 @@ class MODProcessor extends AudioWorkletProcessor {
     this.do_vibrato = false;
     this.do_slides = false;
     this.do_cuts = false;
+    this.do_finetune = false;
     // Matches the "Apply gains" checkbox's initial state in the HTML.
     this.do_gains = true;
 
@@ -89,6 +90,9 @@ class MODProcessor extends AudioWorkletProcessor {
     this.mod_arp_base_note = new Int8Array(4);
     this.mod_arp_note2 = new Int8Array(4);
     this.mod_arp_note3 = new Int8Array(4);
+    // The channel's finetune, 0 to 15 (8 to 15 are -8 to -1): set by a
+    // sample number in the row, or by E5x with a note.
+    this.mod_finetune = new Uint8Array(4);
     // Floats: the sample value after the transforms that apply in every
     // mode. Each mode does its own volume, rounding and clipping.
     this.s8_outputs = new Float64Array(4);
@@ -111,13 +115,86 @@ class MODProcessor extends AudioWorkletProcessor {
     sample0.volume = 64;
     sample0.repeat_start = 0;
     sample0.repeat_length = 65535;
+    // Silent, so any finetune will do.
+    sample0.finetune = 0;
     this.samples[0] = sample0;
 
-    // Note (C-1, C#-1, D-1, ... etc.) to period mapping.
-    this.note_to_period = new Uint16Array(
-        [856,808,762,720,678,640,604,570,538,508,480,453,
+    // ProTracker 2.3's period table: 16 rows of 37 (36 notes and a 0), one
+    // per finetune, finetune 0 first, then +1
+    // to +7, then -8 to -1. Copied from pt2-clone's pt2_tables.c. The rows
+    // are rounded by hand in places, so they can't be computed exactly.
+    this.pt_periods = new Uint16Array(
+        [
+         // Finetune 0.
+         856,808,762,720,678,640,604,570,538,508,480,453,
          428,404,381,360,339,320,302,285,269,254,240,226,
-         214,202,190,180,170,160,151,143,135,127,120,113]);
+         214,202,190,180,170,160,151,143,135,127,120,113,0,
+         // Finetune +1.
+         850,802,757,715,674,637,601,567,535,505,477,450,
+         425,401,379,357,337,318,300,284,268,253,239,225,
+         213,201,189,179,169,159,150,142,134,126,119,113,0,
+         // Finetune +2.
+         844,796,752,709,670,632,597,563,532,502,474,447,
+         422,398,376,355,335,316,298,282,266,251,237,224,
+         211,199,188,177,167,158,149,141,133,125,118,112,0,
+         // Finetune +3.
+         838,791,746,704,665,628,592,559,528,498,470,444,
+         419,395,373,352,332,314,296,280,264,249,235,222,
+         209,198,187,176,166,157,148,140,132,125,118,111,0,
+         // Finetune +4.
+         832,785,741,699,660,623,588,555,524,495,467,441,
+         416,392,370,350,330,312,294,278,262,247,233,220,
+         208,196,185,175,165,156,147,139,131,124,117,110,0,
+         // Finetune +5.
+         826,779,736,694,655,619,584,551,520,491,463,437,
+         413,390,368,347,328,309,292,276,260,245,232,219,
+         206,195,184,174,164,155,146,138,130,123,116,109,0,
+         // Finetune +6.
+         820,774,730,689,651,614,580,547,516,487,460,434,
+         410,387,365,345,325,307,290,274,258,244,230,217,
+         205,193,183,172,163,154,145,137,129,122,115,109,0,
+         // Finetune +7.
+         814,768,725,684,646,610,575,543,513,484,457,431,
+         407,384,363,342,323,305,288,272,256,242,228,216,
+         204,192,181,171,161,152,144,136,128,121,114,108,0,
+         // Finetune -8.
+         907,856,808,762,720,678,640,604,570,538,508,480,
+         453,428,404,381,360,339,320,302,285,269,254,240,
+         226,214,202,190,180,170,160,151,143,135,127,120,0,
+         // Finetune -7.
+         900,850,802,757,715,675,636,601,567,535,505,477,
+         450,425,401,379,357,337,318,300,284,268,253,238,
+         225,212,200,189,179,169,159,150,142,134,126,119,0,
+         // Finetune -6.
+         894,844,796,752,709,670,632,597,563,532,502,474,
+         447,422,398,376,355,335,316,298,282,266,251,237,
+         223,211,199,188,177,167,158,149,141,133,125,118,0,
+         // Finetune -5.
+         887,838,791,746,704,665,628,592,559,528,498,470,
+         444,419,395,373,352,332,314,296,280,264,249,235,
+         222,209,198,187,176,166,157,148,140,132,125,118,0,
+         // Finetune -4.
+         881,832,785,741,699,660,623,588,555,524,494,467,
+         441,416,392,370,350,330,312,294,278,262,247,233,
+         220,208,196,185,175,165,156,147,139,131,123,117,0,
+         // Finetune -3.
+         875,826,779,736,694,655,619,584,551,520,491,463,
+         437,413,390,368,347,328,309,292,276,260,245,232,
+         219,206,195,184,174,164,155,146,138,130,123,116,0,
+         // Finetune -2.
+         868,820,774,730,689,651,614,580,547,516,487,460,
+         434,410,387,365,345,325,307,290,274,258,244,230,
+         217,205,193,183,172,163,154,145,137,129,122,115,0,
+         // Finetune -1.
+         862,814,768,725,684,646,610,575,543,513,484,457,
+         431,407,384,363,342,323,305,288,272,256,242,228,
+         216,203,192,181,171,161,152,144,136,128,121,114,0,
+         // Padding: what ProTracker reads past the end (the arpeggio on
+         // finetune -1 can).
+         774,1800,2314,3087,4113,4627,5400,6426,6940,7713,8739,9253,24625,12851,13365
+        ]);
+    // Note (C-1, C#-1, D-1, ... etc.) to period mapping: finetune 0's row.
+    this.note_to_period = this.pt_periods.subarray(0, 36);
     this.effects_tables = new Array();
     // ProTracker's vibrato sine table: half a cycle, peaking at 255.
     this.vibrato_sine = new Uint8Array(
@@ -331,7 +408,11 @@ console.log("unique values: " + unique_values);
   setupBeebAdvances(array, beeb_cycles) {
     const amiga_clocks = (28375160.0 / 8.0);
     const beeb_freq = (2000000 / beeb_cycles);
-    for (let i = 113; i <= 856; ++i) {
+    // Finetune takes periods from 108 (B-3, finetune +7) to 907 (C-1,
+    // finetune -8), and vibrato can go about 30 beyond those. Periods
+    // outside 113 to 856 used to get an advance of 0, which stalls the
+    // channel.
+    for (let i = 64; i <= 1023; ++i) {
       const freq = (amiga_clocks / i);
       const advance_float = ((freq * 256) / beeb_freq);
       const advance = Math.round(advance_float);
@@ -508,7 +589,11 @@ console.log("unique values: " + unique_values);
               arp_note = this.mod_arp_note3[j];
               break;
             }
-            const arp_period = this.note_to_period[arp_note];
+            // The arpeggio's notes come from the channel's finetune row. As
+            // in ProTracker, a note past the end of the row reads on into the
+            // next row (or, for finetune -1, the padding).
+            const finetune = this.getChannelFinetune(j);
+            const arp_period = this.pt_periods[(finetune * 37) + arp_note];
             this.setMODPeriod(j, arp_period);
           }
           const volume_slide = this.mod_volume_slide[j];
@@ -1227,6 +1312,9 @@ console.log("unique values: " + unique_values);
     } else if (name == "CUTS") {
       const do_cuts = data_array[1];
       this.do_cuts = do_cuts;
+    } else if (name == "FINETUNE") {
+      const do_finetune = data_array[1];
+      this.do_finetune = do_finetune;
     } else if (name == "GAINS") {
       const do_gains = data_array[1];
       this.do_gains = do_gains;
@@ -1269,6 +1357,7 @@ console.log("unique values: " + unique_values);
     const sample0 = this.samples[0];
     for (let i = 0; i < 4; ++i) {
       this.loadSilentMODSample(i);
+      this.mod_finetune[i] = 0;
     }
   }
 
@@ -1292,7 +1381,8 @@ console.log("unique values: " + unique_values);
     if (sample_index == 0) {
       this.loadSilentMODSample(channel);
     } else {
-      const period = this.note_to_period[note];
+      this.mod_finetune[channel] = this.samples[sample_index].finetune;
+      const period = this.getTunedPeriod(channel, this.note_to_period[note]);
       this.loadMODSample(channel, sample_index, period);
     }
   }
@@ -1323,6 +1413,10 @@ console.log("unique values: " + unique_values);
         // If no sample specified, use -1 to represent "no change from current
         // sample". Sample number 0 is reserved for the silent sample.
         sample_index = -1;
+      } else {
+        // As ProTracker, a sample number sets the channel's finetune, with or
+        // without a note.
+        this.mod_finetune[i] = this.samples[sample_index].finetune;
       }
 
       // The note, if any, in the song data.
@@ -1476,6 +1570,13 @@ console.log("unique values: " + unique_values);
         case 0x20:
           period_adjust = minor_command;
           break;
+        // Set finetune. ProTracker only does this with a note in the row,
+        // and the note plays with the new finetune.
+        case 0x50:
+          if (song_period != 0) {
+            this.mod_finetune[i] = minor_command;
+          }
+          break;
         // Note cut at tick x. If x isn't less than the speed, there's no cut.
         case 0xC0:
           if (this.do_cuts) {
@@ -1499,6 +1600,7 @@ console.log("unique values: " + unique_values);
       }
 
       if (play_period != 0) {
+        play_period = this.getTunedPeriod(i, play_period);
         if (this.is_channel_playing[i]) {
           this.loadMODSample(i, sample_index, play_period);
           if (new_sample_start != 0) {
@@ -1556,7 +1658,8 @@ console.log("unique values: " + unique_values);
   getTonePortamento(channel, song_period, speed) {
     // If there's a new target, set it, otherwise this is a continuation.
     if (song_period != 0) {
-      this.mod_portamento_target[channel] = song_period;
+      this.mod_portamento_target[channel] =
+          this.getTunedPeriod(channel, song_period);
     }
     // If the slide rate is zero, use the old slide rate.
     if (speed == 0) {
@@ -1636,6 +1739,34 @@ console.log("unique values: " + unique_values);
 
   loadSilentMODSample(channel) {
     this.loadMODSample(channel, 0, 856);
+  }
+
+  getChannelFinetune(channel) {
+    // With finetune support off, every channel plays at finetune 0, which
+    // is exactly the behaviour from before finetune support.
+    if (!this.do_finetune) {
+      return 0;
+    }
+    return this.mod_finetune[channel];
+  }
+
+  getTunedPeriod(channel, song_period) {
+    // ProTracker's setPeriod: the index of the first entry in the finetune
+    // 0 row that the song's period is at least, then the entry at that
+    // index in the channel's finetune row. Also used for the 3xx / 5xx target:
+    // ProTracker's setTonePorta searches the finetune row itself, which
+    // gives the same period for every period in the table.
+    const finetune = this.getChannelFinetune(channel);
+    // Finetune 0 plays the song's period as it is, as before. (ProTracker
+    // would round a period that isn't in the table to one that is.)
+    if (finetune == 0) {
+      return song_period;
+    }
+    let index = 0;
+    while ((index < 35) && (song_period < this.pt_periods[index])) {
+      index++;
+    }
+    return this.pt_periods[(finetune * 37) + index];
   }
 
   setMODPeriod(channel, period) {

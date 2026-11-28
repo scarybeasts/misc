@@ -19,12 +19,17 @@ function mod_get_string(binary, offset, length) {
   return ret;
 }
 
-function MODSample(binary, name, volume, repeat_start, repeat_length) {
+function MODSample(binary, name, volume, repeat_start, repeat_length,
+                   finetune) {
   this.binary = binary;
   this.name = name;
   this.volume = volume;
   this.repeat_start = repeat_start;
   this.repeat_length = repeat_length;
+  // 0 to 15, as ProTracker keeps it: 0 to 7 are finetune 0 to +7 and 8 to 15
+  // are -8 to -1, in eighths of a semitone. It selects a row of
+  // ProTracker's period table.
+  this.finetune = finetune;
 }
 
 function MODNote(binary) {
@@ -133,6 +138,9 @@ MODFile.prototype.parse = function() {
     let sample_length = (binary[sample_meta_offset + 22] * 256);
     sample_length += binary[sample_meta_offset + 23];
     sample_length *= 2;
+    // The low nibble of byte 24 is the finetune. Old-style 15 sample
+    // SoundTracker modules don't have it, but the byte is zero there.
+    let finetune = (binary[sample_meta_offset + 24] & 0x0F);
     let volume = binary[sample_meta_offset + 25];
     let repeat_start = (binary[sample_meta_offset + 26] * 256);
     repeat_start += binary[sample_meta_offset + 27];
@@ -159,7 +167,8 @@ MODFile.prototype.parse = function() {
                                  sample_name,
                                  volume,
                                  repeat_start,
-                                 repeat_length);
+                                 repeat_length,
+                                 finetune);
     this.samples[i + 1] = sample;
 
     samples_offset += sample_length;

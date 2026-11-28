@@ -105,6 +105,8 @@ function beebmod_setup_listeners() {
   checkbox_slides.addEventListener("change", beebmod_checkbox_slides);
   const checkbox_cuts = document.getElementById("checkbox_cuts");
   checkbox_cuts.addEventListener("change", beebmod_checkbox_cuts);
+  const checkbox_finetune = document.getElementById("checkbox_finetune");
+  checkbox_finetune.addEventListener("change", beebmod_checkbox_finetune);
   const checkbox_gains = document.getElementById("checkbox_gains");
   checkbox_gains.addEventListener("change", beebmod_checkbox_gains);
   const number_beeb_merged_gain =
@@ -466,6 +468,11 @@ function beebmod_checkbox_slides(event) {
 function beebmod_checkbox_cuts(event) {
   const checked = event.target.checked;
   window.beebmod_port.postMessage(["CUTS", checked]);
+}
+
+function beebmod_checkbox_finetune(event) {
+  const checked = event.target.checked;
+  window.beebmod_port.postMessage(["FINETUNE", checked]);
 }
 
 function beebmod_checkbox_gains(event) {
