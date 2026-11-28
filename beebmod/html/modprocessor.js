@@ -1437,6 +1437,7 @@ console.log("unique values: " + unique_values);
       let new_arp_base_note = -1;
       let new_sample_start = 0;
       let new_note_cut_tick = -1;
+      let fine_volume_slide = 0;
 
       const command = note.command;
       let major_command = (command >> 8);
@@ -1577,6 +1578,14 @@ console.log("unique values: " + unique_values);
             this.mod_finetune[i] = minor_command;
           }
           break;
+        // Fine volume slide up: once, at the start of the row.
+        case 0xA0:
+          fine_volume_slide = minor_command;
+          break;
+        // Fine volume slide down: once, at the start of the row.
+        case 0xB0:
+          fine_volume_slide = -minor_command;
+          break;
         // Note cut at tick x. If x isn't less than the speed, there's no cut.
         case 0xC0:
           if (this.do_cuts) {
@@ -1625,6 +1634,16 @@ console.log("unique values: " + unique_values);
       // Set these last because we may have reset them above.
       if (new_volume != -1) {
         this.mod_volume[i] = new_volume;
+      }
+      // After any volume reset from a sample number, as ProTracker.
+      if (fine_volume_slide != 0) {
+        let volume = (this.mod_volume[i] + fine_volume_slide);
+        if (volume < 0) {
+          volume = 0;
+        } else if (volume > 64) {
+          volume = 64;
+        }
+        this.mod_volume[i] = volume;
       }
       this.mod_portamento[i] = new_portamento;
       this.mod_volume_slide[i] = new_volume_slide;
