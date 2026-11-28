@@ -35,6 +35,10 @@ function beebmod_setup_listeners() {
       document.getElementById("radio_beeb_tdm_15k");
   radio_beeb_tdm_15k.addEventListener("change",
                                       beebmod_radio_beeb_tdm_15k);
+  const radio_beeb_tdm_tdm_15k =
+      document.getElementById("radio_beeb_tdm_tdm_15k");
+  radio_beeb_tdm_tdm_15k.addEventListener("change",
+                                          beebmod_radio_beeb_tdm_tdm_15k);
   const radio_beeb_merged2_7k =
       document.getElementById("radio_beeb_merged2_7k");
   radio_beeb_merged2_7k.addEventListener("change",
@@ -381,6 +385,10 @@ function beebmod_radio_beeb_12k_1_1_2() {
 
 function beebmod_radio_beeb_tdm_15k() {
   window.beebmod_port.postMessage(["BEEB_TDM_15K"]);
+}
+
+function beebmod_radio_beeb_tdm_tdm_15k() {
+  window.beebmod_port.postMessage(["BEEB_TDM_TDM_15K"]);
 }
 
 function beebmod_radio_beeb_merged2_7k() {

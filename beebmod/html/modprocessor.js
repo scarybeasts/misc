@@ -985,6 +985,62 @@ console.log("unique values: " + unique_values);
     this.beeb_sn_vols[3] = 0xF;
   }
 
+  processBeebTDMTDM() {
+    const beeb_sn_write_slot = this.beeb_sn_write_slot;
+
+    // All four MOD channels are TDM: two pairs, each sharing one SN channel,
+    // so every MOD channel has an SN channel half the time and they all come
+    // out equally loud (6dB down), with no boost needed.
+    // The pairs follow the TDM checkboxes: the first two ticked channels
+    // share SN channel 2 (index 1), the other two share SN channel 1
+    // (index 0). With the default ticks (3 and 4) that is MOD 1 and 2 on SN
+    // channel 1, MOD 3 and 4 on SN channel 2.
+    // Each pair's writes must be equally spaced, so pair one goes in slots 0
+    // and 4 of the 8 slots per 64us, pair two in slots 2 and 6.
+    // SN channels 1 and 2 should use periods 1, 2 or 4, which fit whole
+    // carrier cycles into each 32us half.
+    let mod_channel;
+    let sn_channel;
+    if (beeb_sn_write_slot == 0) {
+      mod_channel = this.beeb_tdm_order[2];
+      sn_channel = 0;
+    } else if (beeb_sn_write_slot == 4) {
+      mod_channel = this.beeb_tdm_order[3];
+      sn_channel = 0;
+    } else if (beeb_sn_write_slot == 2) {
+      mod_channel = this.beeb_tdm_order[0];
+      sn_channel = 1;
+    } else if (beeb_sn_write_slot == 6) {
+      mod_channel = this.beeb_tdm_order[1];
+      sn_channel = 1;
+    } else {
+      return;
+    }
+
+    this.advanceBeeb(mod_channel);
+    // As processBeebTDM(): add the offset, then round and clip once.
+    let u8_sample_value = this.s8_outputs[mod_channel];
+    u8_sample_value += this.mod_offset[mod_channel];
+    // Round halves away from zero, like C's round().
+    u8_sample_value =
+        (Math.sign(u8_sample_value) * Math.round(Math.abs(u8_sample_value)));
+    u8_sample_value += 128;
+
+    if (u8_sample_value > 255) {
+      u8_sample_value = 255;
+    } else if (u8_sample_value < 0) {
+      u8_sample_value = 0;
+    }
+
+    let sn_vol = this.beeb_u8_to_sn_vol[u8_sample_value];
+    sn_vol = this.applyBeebVolume(mod_channel, sn_vol);
+    this.beeb_sn_vols[sn_channel] = sn_vol;
+    // Silence the unused channels in this mode in case coming from a
+    // different mode.
+    this.beeb_sn_vols[2] = 0xF;
+    this.beeb_sn_vols[3] = 0xF;
+  }
+
   isTDMChannel(channel) {
     if (this.is_amiga) {
       return false;
@@ -1032,6 +1088,9 @@ console.log("unique values: " + unique_values);
       } else if (this.beeb_channels == 4) {
         /* Two separate SN channels plus a TDM pair on a third. */
         this.processBeebTDM();
+      } else if (this.beeb_channels == 5) {
+        /* Two TDM pairs, each on its own SN channel. */
+        this.processBeebTDMTDM();
       } else {
         this.processBeebMerged();
       }
@@ -1167,6 +1226,13 @@ console.log("unique values: " + unique_values);
       this.beeb_period_advances = this.beeb_period_advances_15k;
       this.beeb_num_sn_write_slots = 8;
       this.beeb_output_divider = 3.0;
+    } else if (name == "BEEB_TDM_TDM_15K") {
+      this.is_amiga = false;
+      this.beeb_channels = 5;
+      this.beeb_period_advances = this.beeb_period_advances_15k;
+      this.beeb_num_sn_write_slots = 8;
+      // Two SN channels carry the output, as in the merged to 2 modes.
+      this.beeb_output_divider = 2.0;
     } else if (name == "BEEB_MERGED2_7K") {
       this.is_amiga = false;
       this.beeb_channels = 2;
