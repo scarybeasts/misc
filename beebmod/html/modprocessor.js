@@ -287,6 +287,7 @@ class MODProcessor extends AudioWorkletProcessor {
     this.beeb_period_advances_12k = new Uint16Array(1024);
     this.beeb_period_advances_13k = new Uint16Array(1024);
     this.beeb_period_advances_15k = new Uint16Array(1024);
+    this.beeb_period_advances_17k = new Uint16Array(1024);
     this.beeb_period_advances_20k = new Uint16Array(1024);
     this.beeb_sn_vol_to_output = new Float64Array(16);
     this.beeb_u8_to_sn_vol = new Uint8Array(256);
@@ -400,6 +401,7 @@ console.log("unique values: " + unique_values);
     this.setupBeebAdvances(this.beeb_period_advances_12k, 160);
     this.setupBeebAdvances(this.beeb_period_advances_13k, 144);
     this.setupBeebAdvances(this.beeb_period_advances_15k, 128);
+    this.setupBeebAdvances(this.beeb_period_advances_17k, 112);
     this.setupBeebAdvances(this.beeb_period_advances_20k, 96);
 
     this.resetBeeb();
@@ -1100,6 +1102,7 @@ console.log("unique values: " + unique_values);
       // 12.5kHz: 10 write slots.
       // 13.9kHz: 9 write slots.
       // 15.6kHz: 8 write slots.
+      // 17.9kHz: 7 write slots.
       // 20.8kHz: 6 write slots.
       this.beeb_sn_write_slot++;
       if (this.beeb_sn_write_slot >= this.beeb_num_sn_write_slots) {
@@ -1281,6 +1284,15 @@ console.log("unique values: " + unique_values);
       this.beeb_channels = 3;
       this.beeb_num_sn_write_slots = 8;
       this.beeb_period_advances = this.beeb_period_advances_15k;
+      this.beeb_output_divider = 3.0;
+    } else if (name == "BEEB_MERGED3_17K") {
+      // A 56us loop only fits whole carrier cycles for SN periods 1 and 7.
+      // Period 7 is one carrier cycle per loop: with all three writes in its
+      // low half, the new levels arrive at once.
+      this.is_amiga = false;
+      this.beeb_channels = 3;
+      this.beeb_num_sn_write_slots = 7;
+      this.beeb_period_advances = this.beeb_period_advances_17k;
       this.beeb_output_divider = 3.0;
     } else if (name == "MERGED3_TABLE") {
       const table_name = data_array[1];
